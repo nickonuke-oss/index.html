@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Red Circle Adventure - Enemy Update</title>
+    <style>
+        body { margin: 0; background: #111; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; color: white; font-family: sans-serif; }
+        canvas { background: skyblue; border: 5px solid #444; display: block; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #win { position: absolute; display: none; background: rgba(0,0,0,0.85); width: 800px; height: 400px; flex-direction: column; align-items: center; justify-content: center; z-index: 10; border: 5px solid #444; }
+        h1 { color: #fff; text-shadow: 2px 2px #000; margin: 10px; }
+        button { padding: 15px 30px; font-size: 22px; cursor: pointer; background: #2ecc71; border: none; border-radius: 8px; color: white; font-weight: bold; }
+        button:hover { background: #27ae60; }
+    </style>
+</head>
+<body>
+
+    <div id="win">
+        <h1>YOU WIN !!!</h1>
+        <button onclick="reset()">RESTART</button>
+    </div>
+    
+    <canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const winScreen = document.getElementById("win");
+    canvas.width = 800; canvas.height = 400;
+
+    let p, keys, platforms, enemies, bullets, flag, camX, isWon;
+
+    function reset() {
+        p = { x: 50, y: 300, r: 15, dx: 0, dy: 0, speed: 5, jump: 12, onGround: false };
+        keys = {};
+        camX = 0;
+        isWon = false;
+        winScreen.style.display = "none";
+        bullets = [];
+
+        platforms = [
+            {x: 0, y: 350, w: 400}, 
+            {x: 450, y: 280, w: 150}, 
+            {x: 650, y: 200, w: 150}, 
+            {x: 900, y: 250, w: 250},
+            {x: 1250, y: 150, w: 200},
+            {x: 1550, y: 120, w: 400}
+        ];
+
+        // Enemies placed on specific platforms
+        enemies = [
+            {x: 550, y: 265, r: 15, lastShot: 0, cooldown: 2000},
+            {x: 1000, y: 235, r: 15, lastShot: 0, cooldown: 1500},
+            {x: 1650, y: 105, r: 15, lastShot: 0, cooldown: 1200}
+        ];
+
+        flag = { x: 1850, y: 20 };
+    }
+
+    window.onkeydown = (e) => { keys[e.code] = true; };
+    window.onkeyup = (e) => { keys[e.code] = false; };
+
+    function update() {
+        if (isWon) return;
+
+        if (keys["KeyA"]) p.x -= p.speed;
+        if (keys["KeyD"]) p.x += p.speed;
+        if (keys["Space"] && p.onGround) { p.dy = -p.jump; p.onGround = false; }
+
+        p.dy += 0.6;
+        p.y += p.dy;
+        p.onGround = false;
+
+        platforms.forEach(plat => {
+            if (p.x + p.r > plat.x && p.x - p.r < plat.x + plat.w &&
+                p.y + p.r > plat.y && p.y + p.r < plat.y + 25) {
+                if (p.dy > 0) { p.y = plat.y - p.r; p.dy = 0; p.onGround = true; }
+            }
+        });
+
+        // Enemy Shooting Logic
+        let now = Date.now();
+        enemies.forEach(en => {
+            let dist = Math.abs(p.x - en.x);
+            if (dist < 500 && now - en.lastShot > en.cooldown) {
+                // Calculate angle to player
+                let angle = Math.atan2(p.y - en.y, p.x - en.x);
+                bullets.push({
+                    x: en.x, y: en.y, 
+                    vx: Math.cos(angle) * 6, 
+                    vy: Math.sin(angle) * 6,
+                    r: 5
+                });
+                en.lastShot = now;
+            }
+        });
+
+        // Bullet Movement & Collision
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            let b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+
+            // Collision with Player
+            let dx = b.x - p.x;
+            let dy = b.y - p.y;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance < b.r + p.r) reset(); // HIT!
+
+            // Remove bullets off screen to save memory
+            if (Math.abs(b.x - p.x) > 800) bullets.splice(i, 1);
+        }
+
+        camX = p.x - 200;
+        if (p.x > flag.x && p.y < flag.y + 120) { isWon = true; winScreen.style.display = "flex"; }
+        if (p.y > canvas.height + 100) reset();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(-camX, 0);
+
+        // Platforms
+        ctx.fillStyle = "#27ae60";
+        platforms.forEach(plat => {
+            ctx.fillRect(plat.x, plat.y, plat.w, 100);
+            ctx.fillStyle = "#2ecc71";
+            ctx.fillRect(plat.x, plat.y, plat.w, 10);
+            ctx.fillStyle = "#27ae60";
+        });
+
+        // Flag
+        ctx.fillStyle = "#795548"; ctx.fillRect(flag.x, flag.y, 8, 100);
+        ctx.fillStyle = "#e74c3c"; ctx.beginPath();
+        ctx.moveTo(flag.x+8, flag.y); ctx.lineTo(flag.x+50, flag.y+20); ctx.lineTo(flag.x+8, flag.y+40);
+        ctx.fill();
+
+        // Enemies
+        enemies.forEach(en => {
+            ctx.fillStyle = "#8e44ad"; // Purple Enemy
+            ctx.beginPath(); ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "white"; ctx.stroke();
+            // Eye (looking at player)
+            ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(en.x + (p.x > en.x ? 5 : -5), en.y - 2, 4, 0, Math.PI*2); ctx.fill();
+        });
+
+        // Bullets
+        ctx.fillStyle = "yellow";
+        bullets.forEach(b => {
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Player
+        ctx.fillStyle = "#e74c3c";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "white"; ctx.lineWidth = 3; ctx.stroke();
+
+        ctx.restore();
+    }
+
+    function main() {
+        update();
+        draw();
+        requestAnimationFrame(main);
+    
+
+    reset();
+    main();
+</script>
+</body>
